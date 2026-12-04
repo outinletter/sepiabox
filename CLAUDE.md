@@ -24,3 +24,6 @@ Shared/         두 타깃 공용: AlbumStore, Thumbnail, Localizable.xcstrings
 
 ## 명령어
 - `xcodebuild -project Sepiabox.xcodeproj -scheme Sepiabox -destination 'generic/platform=iOS' -quiet CODE_SIGNING_ALLOWED=NO build`
+
+## App Store
+- ASC 앱 6842983021 (기본 언어 한국어), 카테고리 사진 및 비디오, 저작권 "2026 BS Jeon", 앱 프라이버시: 수집 없음
