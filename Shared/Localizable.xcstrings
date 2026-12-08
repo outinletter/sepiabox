@@ -611,6 +611,26 @@
           }
         }
       }
+    },
+    "Sepiabox Albums": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sepiabox 앨범"
+          }
+        }
+      }
+    },
+    "Share Albums": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앨범 공유"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

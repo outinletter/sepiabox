@@ -185,7 +185,7 @@ struct ShareView: View {
             _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, error in
                 continuation.resume(with: Result {
                     guard let url else { throw error ?? CocoaError(.fileReadUnknown) }
-                    try repository.add(Data(contentsOf: url, options: .mappedIfSafe), to: id)
+                    try repository.add(contentsOf: url, to: id)
                 })
             }
         }

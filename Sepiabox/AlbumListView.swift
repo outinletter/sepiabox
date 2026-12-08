@@ -13,6 +13,8 @@ struct AlbumListView: View {
     @AppStorage("albumsAsList") private var asList = false
     @AppStorage("albumSize") private var size = AlbumSize.medium
     @State private var pinchStart: AlbumSize?
+    @State private var isSelecting = false
+    @State private var chosen: Set<UUID> = []
 
     private var albums: [Album] {
         search.isEmpty ? library.albums : library.albums.filter { $0.title.localizedStandardContains(search) }
@@ -39,6 +41,7 @@ struct AlbumListView: View {
                     .onEnded { _ in pinchStart = nil }
             )
             .sensoryFeedback(.selection, trigger: size)
+            .sensoryFeedback(.selection, trigger: chosen)
             .overlay {
                 if library.isWorking {
                     ProgressView().controlSize(.large)
@@ -47,7 +50,7 @@ struct AlbumListView: View {
                         description: Text("Create an album, or share photos from the Photos app to Sepiabox."))
                 }
             }
-            .navigationTitle("Sepiabox")
+            .navigationTitle(isSelecting ? String(localized: "\(chosen.count) selected") : "Sepiabox")
             .searchable(text: $search, prompt: "Search Albums")
             .navigationDestination(for: UUID.self) { AlbumView(albumID: $0) }
             .toolbar {
@@ -57,6 +60,12 @@ struct AlbumListView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !library.albums.isEmpty {
+                        Button(isSelecting ? "Done" : "Select") {
+                            isSelecting.toggle()
+                            chosen = []
+                        }
+                    }
                     Button(asList ? "Show as Grid" : "Show as List",
                            systemImage: asList ? "square.grid.2x2" : "list.bullet") { asList.toggle() }
                     Button("Album Size", systemImage: "square.resize") {
@@ -66,6 +75,21 @@ struct AlbumListView: View {
                     Button("Open Album File", systemImage: "square.and.arrow.down") { isImporting = true }
                     Button("New Album", systemImage: "plus") { isNaming = true }
                         .keyboardShortcut("n")
+                }
+            }
+            .toolbar {
+                if isSelecting {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        let all = Set(albums.map(\.id))
+                        Button(chosen == all ? "Deselect All" : "Select All") { chosen = chosen == all ? [] : all }
+                        Spacer()
+                        ShareLink(item: AlbumFile(albums: albums.filter { chosen.contains($0.id) },
+                                                  repository: library.repository),
+                                  preview: SharePreview(String(localized: "Sepiabox Albums"))) {
+                            Label("Share Albums", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(chosen.isEmpty)
+                    }
                 }
             }
             .fileImporter(isPresented: $isImporting, allowedContentTypes: [.sepiabox]) { result in
@@ -111,7 +135,7 @@ struct AlbumListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: size.gridWidth), spacing: 16)], spacing: 20) {
                 ForEach(albums) { album in
-                    NavigationLink(value: album.id) { cell(album) }
+                    link(album) { cell(album) }
                         .buttonStyle(.plain)
                         .contextMenu { actions(album) }
                 }
@@ -122,7 +146,7 @@ struct AlbumListView: View {
 
     private var list: some View {
         List(albums) { album in
-            NavigationLink(value: album.id) {
+            link(album) {
                 HStack(spacing: 12) {
                     Color.secondary.opacity(0.15)
                         .frame(width: size.rowSide, height: size.rowSide)
@@ -149,9 +173,37 @@ struct AlbumListView: View {
         .listStyle(.plain)
     }
 
+    /// Opens the album, or in selection mode ticks it for sharing.
+    @ViewBuilder
+    private func link(_ album: Album, @ViewBuilder label: () -> some View) -> some View {
+        if isSelecting {
+            Button { chosen.formSymmetricDifference([album.id]) } label: {
+                label().overlay(alignment: .topTrailing) {
+                    Image(systemName: chosen.contains(album.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, chosen.contains(album.id) ? Color.accentColor : .white)
+                        .shadow(radius: 2)
+                        .padding(6)
+                }
+                .contentShape(.rect)
+            }
+            .accessibilityAddTraits(chosen.contains(album.id) ? .isSelected : [])
+        } else {
+            NavigationLink(value: album.id, label: label)
+        }
+    }
+
     @ViewBuilder
     private func actions(_ album: Album) -> some View {
+        if !album.photos.isEmpty {
+            ShareLink(item: AlbumFile(album: album, repository: library.repository),
+                      preview: SharePreview(album.title)) {
+                Label("Share Album", systemImage: "square.and.arrow.up")
+            }
+        }
         Button("Rename Album", systemImage: "pencil") { startRename(album) }
+        Divider()
         Button("Delete Album", systemImage: "trash", role: .destructive) { pendingDelete = album }
     }
 

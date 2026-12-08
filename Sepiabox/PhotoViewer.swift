@@ -21,7 +21,8 @@ struct PhotoViewer: View {
                     ForEach(photos, id: \.self) { photo in
                         ZoomableImage(url: library.repository.url(of: photo, in: album),
                                       onTap: { showsChrome.toggle() },
-                                      onSwipeDown: { dismiss() })
+                                      onSwipeDown: { dismiss() },
+                                      onSwipeUp: { showsInfo = true })
                             .ignoresSafeArea()
                             .tag(photo)
                     }

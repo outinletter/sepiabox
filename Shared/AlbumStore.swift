@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -8,6 +9,8 @@ struct Album: Identifiable, Codable, Hashable {
     var createdAt = Date()
     var photos: [String] = []
     var coverPhoto: String?
+    /// SHA-256 of each photo's bytes, used to skip duplicates. Filled in lazily for older albums.
+    var hashes: [String: String]?
 
     var cover: String? { coverPhoto.flatMap { photos.contains($0) ? $0 : nil } ?? photos.first }
 }
@@ -49,25 +52,74 @@ struct AlbumRepository: Sendable {
         return album
     }
 
-    func add(_ data: Data, fileExtension: String, to id: UUID) throws {
+    /// Adds the photo unless the album already holds identical bytes. Returns false for a duplicate.
+    @discardableResult
+    func add(_ data: Data, fileExtension: String, to id: UUID) throws -> Bool {
         guard var album = album(id) else { throw CocoaError(.fileNoSuchFile) }
+        let hash = Self.hash(of: data)
+        if try knownHashes(&album).contains(hash) { return false }
         let name = UUID().uuidString + "." + fileExtension
         try data.write(to: url(of: name, in: album), options: .atomic)
         album.photos.append(name)
+        album.hashes = (album.hashes ?? [:]).merging([name: hash]) { $1 }
         try save(album)
+        return true
     }
 
-    func add(_ data: Data, to id: UUID) throws {
+    @discardableResult
+    func add(_ data: Data, to id: UUID) throws -> Bool {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String?,
               let ext = UTType(type)?.preferredFilenameExtension
         else { throw CocoaError(.fileReadCorruptFile) }
-        try add(data, fileExtension: ext, to: id)
+        return try add(data, fileExtension: ext, to: id)
+    }
+
+    /// Adds an image file without loading it into memory (share extensions have a small limit).
+    @discardableResult
+    func add(contentsOf file: URL, to id: UUID) throws -> Bool {
+        guard var album = album(id) else { throw CocoaError(.fileNoSuchFile) }
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let type = CGImageSourceGetType(source) as String?,
+              let ext = UTType(type)?.preferredFilenameExtension
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let hash = try Self.hash(ofFile: file)
+        if try knownHashes(&album).contains(hash) { return false }
+        let name = UUID().uuidString + "." + ext
+        try FileManager.default.copyItem(at: file, to: url(of: name, in: album))
+        album.photos.append(name)
+        album.hashes = (album.hashes ?? [:]).merging([name: hash]) { $1 }
+        try save(album)
+        return true
+    }
+
+    /// Hashes of every photo in the album; computes the ones an older album file lacks.
+    private func knownHashes(_ album: inout Album) throws -> Set<String> {
+        var hashes = album.hashes ?? [:]
+        hashes = hashes.filter { album.photos.contains($0.key) }
+        for photo in album.photos where hashes[photo] == nil {
+            hashes[photo] = try Self.hash(ofFile: url(of: photo, in: album))
+        }
+        album.hashes = hashes
+        return Set(hashes.values)
+    }
+
+    static func hash(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func hash(ofFile url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     func remove(photo: String, from id: UUID) throws {
         guard var album = album(id) else { return }
         album.photos.removeAll { $0 == photo }
+        album.hashes?[photo] = nil
         try save(album)
         try? FileManager.default.removeItem(at: url(of: photo, in: album))
     }
@@ -85,7 +137,7 @@ struct AlbumRepository: Sendable {
     }
 
     func copy(_ photos: [String], from source: Album, to id: UUID) throws {
-        for photo in photos { try add(Data(contentsOf: url(of: photo, in: source)), to: id) }
+        for photo in photos { try add(contentsOf: url(of: photo, in: source), to: id) }
     }
 
     func delete(_ id: UUID) throws { try FileManager.default.removeItem(at: folder(id)) }
