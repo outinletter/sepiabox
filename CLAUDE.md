@@ -27,8 +27,3 @@ Shared/         두 타깃 공용: AlbumStore, Thumbnail, Localizable.xcstrings
 
 ## App Store
 - ASC 앱 6842983021 (기본 언어 한국어), 카테고리 사진 및 비디오, 저작권 "2026 BS Jeon", 앱 프라이버시: 수집 없음
-
-## 빌드 넘버 / 배포 규칙
-
-- TestFlight 업로드 또는 App Store 심사 신청 시를 제외하고는 빌드 넘버(CFBundleVersion / CURRENT_PROJECT_VERSION)를 올리지 않는다.
-- 일반 작업 후에는 빌드 넘버를 그대로 둔 채 GitHub에 푸시하고 아이폰에 설치한다.
